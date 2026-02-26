@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Wave Decoder (FSK)</title>
+</head>
+<body>
+<h2>Wave Receiver</h2>
+<p>Make sure your laptop is playing the wave and grant mic access.</p>
+<button id="startBtn">Start Listening</button>
+<pre id="output"></pre>
+
+<script>
+const BIT_DURATION = 0.05; // seconds
+const FS = 44100;           // approx sampling
+const FREQ_0 = 1000;
+const FREQ_1 = 2000;
+const THRESHOLD = 0.01;     // detection threshold
+
+let audioContext;
+let analyser;
+let bufferSize = 2048;
+
+document.getElementById('startBtn').onclick = async function() {
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const source = audioContext.createMediaStreamSource(stream);
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    decodeLoop();
+};
+
+function decodeLoop() {
+    const data = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(data);
+
+    // FFT to detect tone
+    let power0 = 0;
+    let power1 = 0;
+    for (let i = 0; i < data.length; i++) {
+        const t = i / FS;
+        power0 += data[i] * Math.sin(2*Math.PI*FREQ_0*t);
+        power1 += data[i] * Math.sin(2*Math.PI*FREQ_1*t);
+    }
+
+    const bit = power1 > power0 ? 1 : 0;
+    appendBit(bit);
+
+    setTimeout(decodeLoop, BIT_DURATION*1000);
+}
+
+let bitBuffer = [];
+function appendBit(b) {
+    bitBuffer.push(b);
+    if(bitBuffer.length % 8 === 0){
+        const byteBits = bitBuffer.slice(-8);
+        const byteStr = byteBits.join('');
+        const charCode = parseInt(byteStr, 2);
+        const char = String.fromCharCode(charCode);
+        document.getElementById('output').textContent += char;
+    }
+}
+</script>
+</body>
+</html>
